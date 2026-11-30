@@ -673,7 +673,8 @@ function ep_options(kind) { //{{{
 function ep_choose(kind,val,target) { //{{{
   // none deletes the file, a global one links to it, own shows the editors (saved with save)
   let cur = current[kind];
-  if (cur.name == undefined || val == cur.mode) { return; }
+  if (cur.name == undefined) { return; }
+  if (val == cur.mode) { ep_state(kind); return; } // e.g. back from choosing a global one
   let done = () => {
     cur.mode = val;
     ep_load(kind,true);
@@ -1096,8 +1097,9 @@ function bind_epfile(kind) { //{{{
     let val = $(e.currentTarget).val();
     if (val == 'global' && ep_global(current[kind].source)) { // the link was only replaced by unsaved own, it still exists
       ep_choose(kind,current[kind].source,$(e.currentTarget).parent());
-    } else if (val == 'global') { // linked when one is clicked
+    } else if (val == 'global') { // linked when one is clicked, the own one is not shown meanwhile
       $('div.globals',det).removeClass('hidden');
+      $('div.own, div.shown',det).addClass('hidden');
       ep_options(kind);
       ep_center(kind);
       $('div.globals input.filter',det).focus();

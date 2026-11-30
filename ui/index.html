@@ -257,6 +257,9 @@
                     <button name="save" title="Ctrl+S" disabled>Save</button>
                     <button name="revert" disabled>Revert</button>
                   </p>
+                  <div class="help">
+                    How to use <a target="_blank" href="https://github.com/etm/relaxngui.js#readme">RelaxNGui</a>?
+                  </div>
                 </div>
                 <div class="shown">
                   <h2>Preview</h2>
@@ -294,6 +297,23 @@
                     <button name="save" title="Ctrl+S" disabled>Save</button>
                     <button name="revert" disabled>Revert</button>
                   </p>
+                  <div class="help closed">
+                    <div class="fold"><span class="foldicon"></span><strong>How to design <a target="_blank" href="https://github.com/etm/cpee-layout/blob/main/THEMES.MD#6-defining-element-looks---svg-symbols">icons</a>?</strong> The most important classes.</div>
+                    <table>
+                      <tbody>
+                        <tr><td>execstyle</td><td>Stroke that shows the execution state (passive, active, vote); put it on the outline of the icon.</td></tr>
+                        <tr><td>execstylethin</td><td>Same as execstyle, but thinner.</td></tr>
+                        <tr><td>colorstyle</td><td>Receives the per-element style (e.g. a custom colour).</td></tr>
+                        <tr><td>stand</td><td>Default outline: background fill, dark stroke.</td></tr>
+                        <tr><td>standthin / standfat</td><td>Like stand, but with a thinner / thicker stroke.</td></tr>
+                        <tr><td>standwithout</td><td>Background fill only, no stroke (e.g. the middle part behind the label).</td></tr>
+                        <tr><td>standline</td><td>Dark line without fill (e.g. the top and bottom line of the middle part).</td></tr>
+                        <tr><td>normal</td><td>Solid dark fill, for glyphs.</td></tr>
+                        <tr><td>black / grey / white</td><td>Solid shapes in dark, light grey, or background colour (white covers what is beneath).</td></tr>
+                        <tr><td>label</td><td>On the empty &lt;text&gt; in the middle part; the label is filled in when drawing.</td></tr>
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
                 <div class="shown">
                   <h2>Preview</h2>
