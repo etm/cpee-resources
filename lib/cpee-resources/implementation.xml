@@ -45,6 +45,16 @@
   <message name="schema">
     <parameter name="*" mimetype="*/xml"/>
   </message>
+  <message name="symbol-name">
+    <parameter name="name" type="string">
+      <param name="pattern">[a-z][a-zA-Z0-9_-]*\.svg</param>
+    </parameter>
+  </message>
+  <message name="schema-name">
+    <parameter name="name" type="string">
+      <param name="pattern">[a-z][a-zA-Z0-9_-]*\.rng</param>
+    </parameter>
+  </message>
   <message name="endpoint-symbol">
     <choice>
       <parameter name="file" mimetype="image/svg+xml"/>
@@ -115,6 +125,7 @@
       <get out="list"/>
       <resource relative="[a-z][a-zA-Z0-9_-]*\.svg">
         <get out="symbol"/>
+        <put in="symbol-name"/>
         <put in="symbol"/>
         <delete/>
       </resource>
@@ -123,6 +134,7 @@
       <get out="list"/>
       <resource relative="[a-z][a-zA-Z0-9_-]*\.rng">
         <get out="schema"/>
+        <put in="schema-name"/>
         <put in="schema"/>
         <delete/>
       </resource>
@@ -134,6 +146,7 @@
       <post in="endpoint"/>
       <resource>
         <get out="list"/>
+        <put in="endpoint"/>
         <delete/>
         <resource relative="symbol.svg">
           <get out="symbol"/>

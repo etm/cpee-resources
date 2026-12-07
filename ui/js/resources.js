@@ -364,6 +364,20 @@ function events(resync = false) { //{{{
     let linkable = () => { // the lists to link to, from the changed rows
       Object.keys(EPFILE).forEach((k) => { if (EPFILE[k].global == kind) { ep_options(k); } });
     };
+    if (ev.op == 'rename') { // a shown one stays shown, with unsaved changes
+      row(kind,ev.from).remove();
+      if (current[kind].name == ev.from) {
+        current[kind].name = ev.name;
+        if (kind == 'endpoints') { EPKINDS.forEach((k) => { if (current[k].name == ev.from) { current[k].name = ev.name; } }); }
+        $('div.head h1 span.name',detail(kind)).text(label(kind,ev.name));
+      }
+      if (row(kind,ev.name).length == 0) { add_row(kind,ev.name); }
+      Object.keys(EPFILE).forEach((k) => { // the endpoint links to the new name
+        if (EPFILE[k].global == kind && current[k].name != undefined && current[k].source == ev.from) { ep_load(k); }
+      });
+      linkable();
+      return;
+    }
     if (ev.op == 'delete') {
       row(kind,ev.name).remove();
       linkable();
@@ -891,23 +905,20 @@ function copy_it(kind,name,remove) { //{{{
       return;
     }
     uidash_dialogue_close(dlg);
-    let copied = () => {
-      if (!remove) { return; }
-      // before the delete, its event must not close the renamed item
-      if (current[kind].name == name) {
-        current[kind].name = nname;
-        if (kind == 'endpoints') { EPKINDS.forEach((k) => { if (current[k].name == name) { current[k].name = nname; } }); }
-        $('div.head h1 span.name',detail(kind)).text(label(kind,nname));
-        row(kind,nname).addClass('selected');
-      }
-      delete_item(kind,name,target);
-    };
+    if (remove) { // the service renames it, links to it follow (see the rename event)
+      $.ajax({
+        type: 'PUT',
+        url: path(kind,name),
+        data: { name: nname },
+        error: (xhr) => { failed('save',target,label(kind,nname),xhr.status); }
+      });
+      return;
+    }
     if (kind == 'endpoints') { // with all its files, the service copies it
       $.ajax({
         type: 'POST',
         url: server + 'endpoints/',
         data: { name: nname, from: name },
-        success: copied,
         error: (xhr) => { failed('save',target,nname,xhr.status); }
       });
       return;
@@ -916,7 +927,7 @@ function copy_it(kind,name,remove) { //{{{
       type: 'GET',
       url: path(kind,name),
       dataType: 'text',
-      success: (res) => { put(kind,nname,res,target,copied); },
+      success: (res) => { put(kind,nname,res,target); },
       error: (xhr) => { failed('load',target,label(kind,name),xhr.status); }
     });
   };

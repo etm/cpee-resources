@@ -55,29 +55,45 @@ module CPEE
       Open3.capture2e('git','-c','user.name=Christine Ashcreek','-c','user.email=dev@null.com','commit','-q','-m','initial',chdir: root)
       puts "➡ Data directory #{root} is now a git repository"
     end #}}}
-    def self::git_commit(data,path,h,op) #{{{
-      # commits the change of path (file or directory, also when deleted) in
-      # the background, data is a repository (git_init)
+    def self::git_commit(data,paths,h,op) #{{{
+      # commits the change of paths (files or directories, also when deleted)
+      # in the background, as one commit. data is a repository (git_init)
       author = CPEE::Resources::author(h)
+      paths = Array(paths)
       Thread.new do
         GIT_LOCK.synchronize do
           root = File.realpath(data)
-          abs = File.join(File.realpath(File.dirname(path)),File.basename(path))
-          msg = op + ' ' + abs.delete_prefix(root + '/')
-          Open3.capture2e('git','add','-A','--',abs,chdir: root)
-          Open3.capture2e('git','-c','user.name=' + author,'-c','user.email=dev@null.com','commit','-q','-m',msg,'--',abs,chdir: root)
+          abs = paths.map{ |p| File.join(File.realpath(File.dirname(p)),File.basename(p)) }
+          msg = op + ' ' + abs.map{ |p| p.delete_prefix(root + '/') }.join(' ')
+          Open3.capture2e('git','add','-A','--',*abs,chdir: root)
+          Open3.capture2e('git','-c','user.name=' + author,'-c','user.email=dev@null.com','commit','-q','-m',msg,'--',*abs,chdir: root)
         end
       rescue => e
-        warn 'git commit of ' + path + ' failed: ' + e.message
+        warn 'git commit of ' + paths.join(' ') + ' failed: ' + e.message
       end
     end #}}}
     def self::linked(file) #{{{
       # the name of the global schema or symbol that file links to, false if it is no link
       File.symlink?(file) ? File.basename(File.readlink(file)) : false
     end #}}}
-    def self::notify(conns,kind,op,name,content=nil) #{{{
+    def self::links(data,file) #{{{
+      # the symlinks that point to file: endpoints that are aliases of another
+      # endpoint, and schemas and symbols of endpoints. What is in an alias is
+      # the same as in its endpoint, so it is skipped
+      target = File.expand_path(file)
+      (Dir.glob(File.join(data,'endpoints','*')) + Dir.glob(File.join(data,'endpoints','*','*'))).select do |l|
+        File.symlink?(l) && !File.symlink?(File.dirname(l)) && File.expand_path(File.readlink(l),File.dirname(l)) == target
+      end
+    end #}}}
+    def self::endpoint(data,link) #{{{
+      # the name of the endpoint a link (from links) is in, or of the alias it is
+      dir = File.dirname(link) == File.join(data,'endpoints') ? link : File.dirname(link)
+      Riddl::Protocols::Utils::unescape(File.basename(dir))
+    end #}}}
+    def self::notify(conns,kind,op,name,content=nil,from=nil) #{{{
       what = { :kind => kind, :op => op, :name => name }
       what[:content] = content unless content.nil?
+      what[:from] = from unless from.nil?
       what = JSON::generate(what)
       conns.each do |e|
         e.send what unless e.closed?
@@ -191,14 +207,55 @@ module CPEE
         data = @a[1]
         file = File.join(data,@a[0],*(@r[@a[2]].map{|e| Riddl::Protocols::Utils::escape(e)}))
         if File.exist?(file) || File.symlink?(file)
+          # endpoints that link to it get their own copy, so they keep it
+          links = File.exist?(file) ? CPEE::Resources::links(data,file) : []
+          links.each do |link|
+            File.unlink(link)
+            FileUtils.cp(file,link)
+          end
           File.delete(file)
+          links.each do |link|
+            CPEE::Resources::notify(@a[3],'endpoints','update',CPEE::Resources::endpoint(data,link)) if @a[3]
+          end
           CPEE::Resources::notify(@a[3],@a[0],'delete',@r[-1]) if @a[3]
-          CPEE::Resources::git_commit(data,file,@h,'delete')
+          CPEE::Resources::git_commit(data,[file,*links],@h,'delete')
           nil
         else
           @status = 404
           Riddl::Parameter::Complex.new('exists','text/plain',NOT_FOUND)
         end
+      end
+    end #}}}
+    class DoRename < Riddl::Implementation #{{{
+      # a symbol, schema or endpoint, the links to it point to the new name
+      def response
+        data = @a[1]
+        name = @r[-1]
+        nname = @p[0].value
+        file = File.join(data,@a[0],Riddl::Protocols::Utils::escape(name))
+        nfile = File.join(data,@a[0],Riddl::Protocols::Utils::escape(nname))
+        unless File.exist?(file) || File.symlink?(file)
+          @status = 404
+          return Riddl::Parameter::Complex.new('exists','text/plain',NOT_FOUND)
+        end
+        if File.exist?(nfile) || File.symlink?(nfile)
+          @status = 409
+          return Riddl::Parameter::Complex.new('exists','text/plain','Already exists.')
+        end
+        links = CPEE::Resources::links(data,file)
+        File.rename(file,nfile)
+        links.each do |link|
+          old = File.readlink(link).chomp('/')
+          dir = File.dirname(old)
+          File.unlink(link)
+          File.symlink(dir == '.' ? File.basename(nfile) : File.join(dir,File.basename(nfile)),link)
+        end
+        CPEE::Resources::notify(@a[2],@a[0],'rename',nname,nil,name) if @a[2]
+        links.each do |link|
+          CPEE::Resources::notify(@a[2],'endpoints','update',CPEE::Resources::endpoint(data,link)) if @a[2]
+        end
+        CPEE::Resources::git_commit(data,[file,nfile,*links],@h,'rename')
+        nil
       end
     end #}}}
     class DoProperties < Riddl::Implementation #{{{
@@ -435,6 +492,7 @@ module CPEE
             run DoList, 'symbols', opts[:data_dir] if get
             on resource '[a-z][a-zA-Z0-9_-]*\.svg' do
               run DoFile, 'symbols', opts[:data_dir], (-1..-1), 'svg', 'image/svg+xml' if get
+              run DoRename, 'symbols', opts[:data_dir], opts[:receivers] if put 'symbol-name'
               run DoPutFile, 'symbols', opts[:data_dir], opts[:receivers] if put 'symbol'
               run DoDeleteFile, 'symbols', opts[:data_dir], (-1..-1), opts[:receivers] if delete
             end
@@ -443,6 +501,7 @@ module CPEE
             run DoList, 'schemas', opts[:data_dir] if get
             on resource '[a-z][a-zA-Z0-9_-]*\.rng' do
               run DoFile, 'schemas', opts[:data_dir], (-1..-1), 'rng', 'text/xml' if get
+              run DoRename, 'schemas', opts[:data_dir], opts[:receivers] if put 'schema-name'
               run DoPutFile, 'schemas', opts[:data_dir], opts[:receivers] if put 'schema'
               run DoDeleteFile, 'schemas', opts[:data_dir], (-1..-1), opts[:receivers] if delete
             end
@@ -454,6 +513,7 @@ module CPEE
             run DoNewEndpoint, 'endpoints', opts[:data_dir], opts[:receivers] if post 'endpoint'
             on resource do
               run DoList, 'endpoints', opts[:data_dir], (-1..-1), true, %w{schema.rng symbol.svg properties.json descriptions}, %w{properties.json} if get
+              run DoRename, 'endpoints', opts[:data_dir], opts[:receivers] if put 'endpoint'
               run DoDeleteEndpoint, 'endpoints', opts[:data_dir], opts[:receivers] if delete
               on resource 'symbol.svg' do
                 run DoFile, 'endpoints', opts[:data_dir], (-2..-1), 'svg', 'image/svg+xml'  if get
